@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Nimbus.Plugin.GrokBuild</AssemblyName>
+    <RootNamespace>Nimbus.Plugin.GrokBuild</RootNamespace>
+    <Version>1.0.1</Version>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 宿主在独立的 AssemblyLoadContext 里共享契约程序集，插件不随包携带副本 -->
+    <ProjectReference Include="..\contracts\Nimbus.Plugins.Abstractions\Nimbus.Plugins.Abstractions.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+
+</Project>

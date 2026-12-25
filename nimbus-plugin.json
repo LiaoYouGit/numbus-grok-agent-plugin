@@ -1,0 +1,14 @@
+{
+  "id": "grok-build",
+  "name": "Grok Build Agent",
+  "version": "1.0.1",
+  "entryAssembly": "Nimbus.Plugin.GrokBuild.dll",
+  "minHostVersion": "0.1.0",
+  "description": "把 xAI 官方 Grok Build CLI 接入 Nimbus：流式对话、会话续接、官方安装器；配置与记忆统一落在 ~/.nimbus/agents/grok-build。",
+  "category": "Agent",
+  "provides": [
+    "agent",
+    "runtime-installer"
+  ],
+  "permissions": "Process"
+}

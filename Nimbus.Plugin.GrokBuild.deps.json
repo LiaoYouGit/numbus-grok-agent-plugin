@@ -1,0 +1,26 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v9.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v9.0": {
+      "Nimbus.Plugin.GrokBuild/1.0.1": {
+        "dependencies": {
+          "Nimbus.Plugins.Abstractions": "1.0.0"
+        },
+        "runtime": {
+          "Nimbus.Plugin.GrokBuild.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Nimbus.Plugin.GrokBuild/1.0.1": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}
