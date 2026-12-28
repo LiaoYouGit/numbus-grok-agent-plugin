@@ -24,6 +24,18 @@ public enum AgentHistoryKind
 }
 
 /// <summary>
+/// Agent 自己的 MCP 配置文件格式。
+/// </summary>
+public enum McpConfigFormat
+{
+    /// <summary>Claude Code 兼容的 <c>{"mcpServers": {...}}</c> JSON。</summary>
+    Json,
+
+    /// <summary>TOML 的 <c>[mcp_servers.&lt;name&gt;]</c> 表（grok 的 config.toml）；写入时保留文件里其它段。</summary>
+    Toml,
+}
+
+/// <summary>
 /// 单个 Agent 的声明式接入配置。
 /// 插件可以返回自定义 Profile 来把新的 Agent 接入 Nimbus。
 /// </summary>
@@ -114,6 +126,17 @@ public sealed record AgentProfile
 
     /// <summary>把 MCP 配置文件传给该 Agent 的参数名（如 <c>--mcp-config</c>）；为空表示不注入。</summary>
     public string? McpConfigArgument { get; init; }
+
+    /// <summary>
+    /// 没有这种参数、而是从自己的配置文件读 MCP 的 Agent（如 grok 读 <c>config.toml</c> 的
+    /// <c>[mcp_servers]</c>）在这里声明目标文件；支持 <c>{agentHome}</c> 与 <c>~</c> 占位符。
+    /// 与 <see cref="McpConfigArgument"/> 二选一：声明参数则追加命令行参数，声明文件则写入配置文件，
+    /// 都不声明表示该 Agent 不接收 Nimbus 管理的 MCP。
+    /// </summary>
+    public string? McpConfigFile { get; init; }
+
+    /// <summary><see cref="McpConfigFile"/> 的格式；<see cref="McpConfigArgument"/> 恒为 JSON。</summary>
+    public McpConfigFormat McpConfigFormat { get; init; } = McpConfigFormat.Json;
 
     /// <summary>该 Agent 的斜杠命令目录（如 <c>~/.claude/commands</c>）；为空表示不扫描。</summary>
     public string? SlashCommandDirectory { get; init; }

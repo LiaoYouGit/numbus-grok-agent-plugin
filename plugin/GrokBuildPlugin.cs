@@ -8,7 +8,8 @@ namespace Nimbus.Plugin.GrokBuild;
 /// 配置与记忆统一落在 <c>~/.nimbus/agents/grok-build</c>（通过 GROK_HOME 注入），
 /// Skill 链接到该目录下的 skills，指令集由宿主通过 <c>--append-system-prompt</c> 追加。
 /// </summary>
-public sealed class GrokBuildPlugin : INimbusPlugin, IAgentProvider, IAgentAdapterProvider, IAgentRuntimeInstaller
+public sealed class GrokBuildPlugin : INimbusPlugin, IAgentProvider, IAgentAdapterProvider,
+    IAgentRuntimeInstaller, IAgentRuntimeUpdater
 {
     /// <summary>由宿主解析成 ~/.nimbus/agents/grok-build。</summary>
     private const string GrokHome = "{agentHome}";
@@ -33,11 +34,24 @@ public sealed class GrokBuildPlugin : INimbusPlugin, IAgentProvider, IAgentAdapt
         ],
         SkillDirectories = [Path.Combine(GrokHome, "skills")],
         SlashCommandDirectory = Path.Combine(GrokHome, "commands"),
+        // grok 没有 --mcp-config：MCP 服务器写在 GROK_HOME 的 config.toml 里，
+        // 宿主只替换 [mcp_servers] 段，installer / marketplace 等段原样保留。
+        McpConfigFile = Path.Combine(GrokHome, "config.toml"),
+        McpConfigFormat = McpConfigFormat.Toml,
         SystemPromptArgument = "--append-system-prompt",
         ResumeArgument = "-r",
         ForkArgument = "--fork-session",
         ProjectCommandDirectories = [".grok/commands"],
         ProjectSkillDirectories = [".grok/skills"],
+        // grok 不读「网关地址」这类环境变量，适配器会把下面三个值写进 config.toml 的 [model.nimbus]；
+        // 宿主内嵌网关按会话注入，用户在设置里填的外部网关优先（设置项同名，覆盖后写入）
+        GatewayEnvironment = new Dictionary<string, string>
+        {
+            // 内嵌网关的 OpenAI 入口在 /m/{key}/v1/chat/completions，base_url 必须带上 /v1
+            ["GROK_GATEWAY_BASE_URL"] = "{baseUrl}/v1",
+            ["GROK_GATEWAY_API_KEY"] = "{token}",
+            ["GROK_GATEWAY_MODEL"] = "{model}",
+        },
         Environment = new Dictionary<string, string>
         {
             // 显式打开跨会话记忆；需要关闭时在设置里打开 GROK_NO_MEMORY
@@ -102,6 +116,29 @@ public sealed class GrokBuildPlugin : INimbusPlugin, IAgentProvider, IAgentAdapt
                 DefaultValue = "false",
                 Description = "打开后传入 --disable-web-search，只使用本地工具。",
             },
+            new AgentSettingField
+            {
+                Key = "GROK_GATEWAY_BASE_URL",
+                Label = "模型网关地址（可选）",
+                Description =
+                    "OpenAI 兼容的 /v1 地址（如 http://127.0.0.1:3425/v1）。填写后写入 grok 的 config.toml，" +
+                    "以自定义模型 nimbus 接入；留空则用 grok 自己的账号与模型（宿主的模型网关会自动填充这一项）。",
+                Placeholder = "http://127.0.0.1:3425/v1",
+            },
+            new AgentSettingField
+            {
+                Key = "GROK_GATEWAY_API_KEY",
+                Label = "网关 API Key",
+                Kind = AgentSettingKind.Secret,
+                Description = "随网关地址一起写入 [model.nimbus] 的 api_key；留空则不写（沿用 grok 的登录态）。",
+            },
+            new AgentSettingField
+            {
+                Key = "GROK_GATEWAY_MODEL",
+                Label = "网关模型 ID",
+                Description = "发给网关的模型名，如 deepseek-v4.1-flash；留空时用「模型 ID」这一项的值。",
+                Placeholder = "deepseek-v4.1-flash",
+            },
         ],
         CommandDescriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -138,4 +175,14 @@ public sealed class GrokBuildPlugin : INimbusPlugin, IAgentProvider, IAgentAdapt
         IProgress<string>? progress = null,
         CancellationToken cancellationToken = default) =>
         new GrokRuntimeInstaller().InstallAsync(agent, progress, cancellationToken);
+
+    // ── IAgentRuntimeUpdater：用官方 grok update --check 判断是否有新版本 ──
+    public Task<AgentRuntimeUpdate?> CheckAsync(AgentProfile agent, CancellationToken cancellationToken = default) =>
+        new GrokRuntimeUpdater().CheckAsync(agent, cancellationToken);
+
+    public Task<AgentRuntimeInstallResult> UpdateAsync(
+        AgentProfile agent,
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        new GrokRuntimeUpdater().UpdateAsync(agent, progress, cancellationToken);
 }

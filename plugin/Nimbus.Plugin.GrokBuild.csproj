@@ -6,8 +6,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Nimbus.Plugin.GrokBuild</AssemblyName>
     <RootNamespace>Nimbus.Plugin.GrokBuild</RootNamespace>
-    <Version>1.0.1</Version>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>1.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

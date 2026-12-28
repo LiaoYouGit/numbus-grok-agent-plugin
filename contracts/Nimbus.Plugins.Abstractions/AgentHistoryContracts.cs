@@ -81,3 +81,25 @@ public interface IAgentHistoryProvider
     /// <summary>把历史迁移到新工作目录，返回新文件路径；不支持时返回 null。</summary>
     string? MigrateSession(string sessionId, string sourcePath, string targetDirectory);
 }
+
+/// <summary>
+/// 历史导入扩展点（可选）：把 Agent 旧配置目录里的会话复制到当前配置目录，
+/// 让 CLI 的 --resume 能按会话 Id 找到它（只复制，不删除源文件）。
+/// 宿主把 Agent 配置目录搬到 Nimbus 数据目录后，旧目录的历史仍可浏览，
+/// 但 CLI 只在新目录里查找会话；不导入的话续接旧会话会报「找不到会话」。
+/// </summary>
+public interface IAgentHistoryImporter
+{
+    /// <summary>把会话导入当前配置目录；返回导入后的文件路径，无法导入时返回 null。</summary>
+    string? ImportSession(string sessionId, string sourcePath, string workingDirectory);
+}
+
+/// <summary>
+/// 历史删除扩展点（可选）：插件知道自己的历史还牵涉哪些文件/索引，
+/// 由它决定删除哪些内容。没有实现时宿主只删除 <see cref="AgentHistorySession.FilePath"/> 指向的文件。
+/// </summary>
+public interface IAgentHistoryMaintenance
+{
+    /// <summary>删除一条历史会话及其相关文件；返回是否删除成功。</summary>
+    bool Delete(AgentHistorySession session);
+}

@@ -28,6 +28,9 @@ public sealed class GrokCliAdapter : IAgentAdapter
 {
     public const string AdapterId = "grok-cli";
 
+    /// <summary>网关模型在 grok 配置里的段名与模型 ID：<c>[model.nimbus]</c>。</summary>
+    private const string GatewayModelName = "nimbus";
+
     private static readonly string[] ChatIdKeys =
         ["session_id", "sessionId", "chatId", "chat_id", "conversationId", "conversation_id"];
 
@@ -98,6 +101,9 @@ public sealed class GrokCliAdapter : IAgentAdapter
 
         _interrupted = false;
 
+        // grok 只认 config.toml 里的模型定义：每轮启动前把网关模型写进去
+        var useGatewayModel = ApplyGatewayModelConfig();
+
         var arguments = new List<string>(_session.Agent.DefaultArgs);
         arguments.AddRange(_session.ExtraArguments);
 
@@ -113,7 +119,17 @@ public sealed class GrokCliAdapter : IAgentAdapter
             arguments.Add(_session.WorkingDirectory);
         }
 
-        AddIfSet(arguments, "GROK_MODEL", "-m");
+        if (useGatewayModel)
+        {
+            // 网关模型在 config.toml 里叫 nimbus，命令行 -m 必须指到同一个名字
+            arguments.Add("-m");
+            arguments.Add(GatewayModelName);
+        }
+        else
+        {
+            AddIfSet(arguments, "GROK_MODEL", "-m");
+        }
+
         AddIfSet(arguments, "GROK_EFFORT", "--reasoning-effort");
         AddIfSet(arguments, "GROK_MAX_TURNS", "--max-turns");
         AddIfSet(arguments, "GROK_PERMISSION_MODE", "--permission-mode");
@@ -178,6 +194,79 @@ public sealed class GrokCliAdapter : IAgentAdapter
             Publish(BuildTerminalResult(process.ExitCode));
         }
     }
+
+    /// <summary>
+    /// grok 没有「网关地址」这类启动参数：模型只能来自 <c>config.toml</c> 的 <c>[model.*]</c>。
+    /// 每轮启动前把 <c>GROK_GATEWAY_BASE_URL</c> / <c>_API_KEY</c> / <c>_MODEL</c> 写成
+    /// <c>[model.nimbus]</c> 并把默认模型指向它；没配网关时移除 Nimbus 写过的这两段。
+    /// 返回是否启用了网关模型（决定命令行 <c>-m</c> 用哪个名字）。
+    /// </summary>
+    private bool ApplyGatewayModelConfig()
+    {
+        try
+        {
+            if (!_session.EnvironmentVariables.TryGetValue("GROK_HOME", out var home) ||
+                string.IsNullOrWhiteSpace(home))
+            {
+                return false;
+            }
+
+            var path = Path.Combine(home.Trim(), "config.toml");
+            var baseUrl = ReadEnvironment("GROK_GATEWAY_BASE_URL");
+            var modelSection = $"model.{GatewayModelName}";
+
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                // 只清理 Nimbus 自己写过的段，用户手写的 [models] 不动
+                if (File.Exists(path) &&
+                    File.ReadAllText(path).Contains($"[{modelSection}]", StringComparison.OrdinalIgnoreCase))
+                {
+                    TomlSectionWriter.Write(path, ["models", modelSection], []);
+                }
+
+                return false;
+            }
+
+            var model = ReadEnvironment("GROK_GATEWAY_MODEL") ?? ReadEnvironment("GROK_MODEL");
+            if (string.IsNullOrWhiteSpace(model))
+            {
+                // 不知道上游模型名时不写，避免把请求发成 models=null
+                return false;
+            }
+
+            var body = new StringBuilder();
+            body.Append("model = ").Append(TomlSectionWriter.Quote(model)).AppendLine();
+            body.Append("base_url = ").Append(TomlSectionWriter.Quote(baseUrl.TrimEnd('/'))).AppendLine();
+
+            var apiKey = ReadEnvironment("GROK_GATEWAY_API_KEY");
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                body.Append("api_key = ").Append(TomlSectionWriter.Quote(apiKey)).AppendLine();
+            }
+
+            body.Append("name = ").Append(TomlSectionWriter.Quote($"Nimbus · {model}")).AppendLine();
+
+            TomlSectionWriter.Write(
+                path,
+                ["models", modelSection],
+                [
+                    new TomlSection("models", $"default = {TomlSectionWriter.Quote(GatewayModelName)}"),
+                    new TomlSection(modelSection, body.ToString()),
+                ]);
+
+            return true;
+        }
+        catch
+        {
+            // 配置文件写不进去时照常启动，用 grok 自己的模型
+            return false;
+        }
+    }
+
+    private string? ReadEnvironment(string key) =>
+        _session.EnvironmentVariables.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
+            ? value.Trim()
+            : null;
 
     private void AddIfSet(List<string> arguments, string environmentKey, string argument)
     {
